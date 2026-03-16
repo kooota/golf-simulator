@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ゴルフ弾道シミュレーター</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Hiragino Sans', 'Meiryo', 'Yu Gothic', sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      background: linear-gradient(135deg, #1a472a 0%, #2d6a4f 100%);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 2px solid #40916c;
+      flex-shrink: 0;
+    }
+    header h1 { font-size: 1.25em; letter-spacing: 0.05em; }
+
+    .main { flex: 1; display: flex; overflow: hidden; }
+
+    /* ── Left Panel ── */
+    .panel {
+      width: 310px;
+      background: #161b22;
+      border-right: 1px solid #30363d;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: 14px;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .section-title {
+      font-size: 0.7em;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: #8b949e;
+      margin-bottom: 6px;
+    }
+
+    .control-card {
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 8px;
+    }
+    .control-card:last-child { margin-bottom: 0; }
+
+    .control-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .control-name { font-size: 0.88em; font-weight: 600; }
+    .control-value {
+      font-size: 0.75em; color: #58a6ff;
+      background: #0d1117; padding: 2px 8px; border-radius: 4px;
+      min-width: 90px; text-align: center;
+    }
+
+    input[type=range] {
+      width: 100%; height: 5px; cursor: pointer;
+      accent-color: #58a6ff; outline: none;
+    }
+
+    .slider-ends {
+      display: flex; justify-content: space-between;
+      font-size: 0.66em; color: #8b949e; margin-top: 3px;
+    }
+
+    .control-hint {
+      font-size: 0.7em; color: #8b949e; margin-top: 6px; line-height: 1.5;
+      min-height: 2.8em;
+    }
+
+    /* Result */
+    .result-card {
+      background: #21262d; border: 1px solid #30363d;
+      border-radius: 8px; padding: 12px;
+    }
+    .shot-badge {
+      display: inline-block; padding: 3px 14px;
+      border-radius: 20px; font-size: 1.05em; font-weight: bold;
+      margin-bottom: 8px;
+    }
+    .badge-straight { background: #238636; color: #fff; }
+    .badge-draw     { background: #1f6feb; color: #fff; }
+    .badge-hook     { background: #8250df; color: #fff; }
+    .badge-fade     { background: #d97706; color: #fff; }
+    .badge-slice    { background: #da3633; color: #fff; }
+    .badge-push     { background: #9e6a03; color: #fff; }
+    .badge-pull     { background: #6e7681; color: #fff; }
+
+    .reason-list { font-size: 0.73em; line-height: 1.85; color: #c9d1d9; }
+    .reason-list li { list-style: none; padding-left: 14px; position: relative; }
+    .reason-list li::before { content: '▸'; position: absolute; left: 0; color: #58a6ff; }
+
+    /* Legend */
+    .legend-card {
+      background: #21262d; border: 1px solid #30363d;
+      border-radius: 8px; padding: 10px 12px;
+    }
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 0.72em; margin-bottom: 4px; }
+    .legend-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+
+    /* Reset button */
+    .reset-btn {
+      background: #21262d; border: 1px solid #30363d; color: #e6edf3;
+      padding: 7px; border-radius: 6px; cursor: pointer; font-size: 0.8em;
+      font-family: inherit; width: 100%; transition: background 0.2s;
+    }
+    .reset-btn:hover { background: rgba(88,166,255,0.15); border-color: #58a6ff; }
+
+    /* ── Canvas area ── */
+    .canvas-wrap { flex: 1; position: relative; overflow: hidden; }
+    #canvas-container { width: 100%; height: 100%; }
+
+    .view-buttons {
+      position: absolute; top: 10px; right: 10px;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .view-btn {
+      background: rgba(33,38,45,0.88); border: 1px solid #30363d; color: #e6edf3;
+      padding: 5px 11px; border-radius: 6px; cursor: pointer; font-size: 0.75em;
+      font-family: inherit; transition: background 0.2s;
+    }
+    .view-btn:hover { background: rgba(88,166,255,0.18); border-color: #58a6ff; }
+
+    .stats-overlay {
+      position: absolute; top: 10px; left: 10px;
+      background: rgba(22,27,34,0.88); border: 1px solid #30363d;
+      border-radius: 8px; padding: 9px 13px;
+      font-size: 0.7em; line-height: 1.9;
+    }
+    .stat-label { color: #8b949e; }
+    .stat-value { color: #58a6ff; font-weight: bold; }
+
+    .canvas-hint {
+      position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+      font-size: 0.68em; color: #8b949e;
+      background: rgba(13,17,23,0.75); padding: 3px 12px; border-radius: 20px;
+      pointer-events: none; white-space: nowrap;
+    }
+
+    /* Top-down inset */
+    #minimap {
+      position: absolute; bottom: 10px; right: 10px;
+      width: 160px; height: 160px;
+      border: 1px solid #30363d; border-radius: 6px;
+      background: rgba(13,17,23,0.5);
+      pointer-events: none;
+      overflow: hidden;
+    }
+    #minimap canvas { width: 100%; height: 100%; }
+    .minimap-label {
+      position: absolute; top: 4px; left: 6px;
+      font-size: 0.62em; color: #8b949e; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>⛳ ゴルフ弾道シミュレーター</h1>
+</header>
+
+<div class="main">
+  <!-- ── Left Panel ── -->
+  <div class="panel">
+
+    <div>
+      <div class="section-title">アドレス・インパクト設定</div>
+
+      <!-- Impact Position -->
+      <div class="control-card">
+        <div class="control-header">
+          <span class="control-name">インパクト位置</span>
+          <span class="control-value" id="val-impact">センター</span>
+        </div>
+        <input type="range" id="sl-impact" min="-100" max="100" value="0" oninput="onUpdate()">
+        <div class="slider-ends"><span>トゥ</span><span>ヒール</span></div>
+        <div class="control-hint" id="hint-impact">センターで当たっています</div>
+      </div>
+
+      <!-- Ball Position -->
+      <div class="control-card">
+        <div class="control-header">
+          <span class="control-name">ボール位置（スタンス内）</span>
+          <span class="control-value" id="val-ball">センター</span>
+        </div>
+        <input type="range" id="sl-ball" min="-100" max="100" value="0" oninput="onUpdate()">
+        <div class="slider-ends"><span>右足寄り</span><span>左足寄り</span></div>
+        <div class="control-hint" id="hint-ball">打ち出し角度に影響します</div>
+      </div>
+
+      <!-- Swing Path -->
+      <div class="control-card">
+        <div class="control-header">
+          <span class="control-name">スウィング軌道</span>
+          <span class="control-value" id="val-path">スクエア</span>
+        </div>
+        <input type="range" id="sl-path" min="-100" max="100" value="0" oninput="onUpdate()">
+        <div class="slider-ends"><span>インサイドアウト</span><span>アウトサイドイン</span></div>
+        <div class="control-hint" id="hint-path">スクエアな軌道です</div>
+      </div>
+
+      <!-- Face Angle -->
+      <div class="control-card">
+        <div class="control-header">
+          <span class="control-name">フェース角</span>
+          <span class="control-value" id="val-face">スクエア</span>
+        </div>
+        <input type="range" id="sl-face" min="-100" max="100" value="0" oninput="onUpdate()">
+        <div class="slider-ends"><span>クローズ（左）</span><span>オープン（右）</span></div>
+        <div class="control-hint" id="hint-face">フェースが目標を向いています</div>
+      </div>
+    </div>
+
+    <!-- Result -->
+    <div>
+      <div class="section-title">結果</div>
+      <div class="result-card">
+        <div id="shot-badge" class="shot-badge badge-straight">ストレート</div>
+        <ul class="reason-list" id="reason-list">
+          <li>全ての設定がスクエアです</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Legend -->
+    <div>
+      <div class="section-title">弾道カラー</div>
+      <div class="legend-card">
+        <div class="legend-item"><div class="legend-dot" style="background:#3b82f6"></div>ドロー / フック（右→左に曲がる）</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#fbbf24"></div>ストレート（まっすぐ）</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ef4444"></div>フェード / スライス（左→右に曲がる）</div>
+        <div class="legend-item" style="margin-top:6px; font-size:0.68em; color:#8b949e;">
+          <span>─ ─</span><span style="margin-left:4px">白点線：目標ライン</span>
+        </div>
+        <div class="legend-item" style="font-size:0.68em; color:#8b949e;">
+          <span style="color:#22d3ee">→</span><span style="margin-left:4px">水色矢印：スウィング軌道</span>
+        </div>
+        <div class="legend-item" style="font-size:0.68em; color:#8b949e;">
+          <span style="color:#f59e0b">━</span><span style="margin-left:4px">黄線：フェース向き</span>
+        </div>
+      </div>
+    </div>
+
+    <button class="reset-btn" onclick="resetAll()">↺ リセット</button>
+  </div>
+
+  <!-- ── 3D Canvas ── -->
+  <div class="canvas-wrap">
+    <div id="canvas-container"></div>
+
+    <div class="stats-overlay">
+      <div><span class="stat-label">打ち出し方向: </span><span class="stat-value" id="s-dir">0.0°</span></div>
+      <div><span class="stat-label">打ち出し角: </span><span class="stat-value" id="s-launch">20.0°</span></div>
+      <div><span class="stat-label">スピン軸: </span><span class="stat-value" id="s-spin">0.0°</span></div>
+      <div><span class="stat-label">横ズレ量: </span><span class="stat-value" id="s-curve">0.0m</span></div>
+    </div>
+
+    <div class="view-buttons">
+      <button class="view-btn" onclick="setView('behind')">後方から</button>
+      <button class="view-btn" onclick="setView('top')">上から（俯瞰）</button>
+      <button class="view-btn" onclick="setView('side')">横から</button>
+      <button class="view-btn" onclick="setView('front')">正面から</button>
+    </div>
+
+    <div id="minimap">
+      <canvas id="minimap-canvas"></canvas>
+    </div>
+    <div class="minimap-label">俯瞰（トップビュー）</div>
+
+    <div class="canvas-hint">ドラッグで視点回転 ・ スクロールでズーム</div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// ─────────────────────────────────────────────
+//  Constants
+// ─────────────────────────────────────────────
+const MAX_PATH_DEG  = 14;   // max swing path deviation (degrees)
+const MAX_FACE_DEG  = 14;   // max face angle (degrees)
+const MAX_GEAR_DEG  = 4;    // max gear-effect contribution (degrees)
+const FLIGHT_STEPS  = 100;  // trajectory curve resolution
+const ANIM_SPEED    = 0.014;// ball animation speed (t per frame)
+const TOTAL_DIST    = 100;  // scene units for total flight distance
+
+// ─────────────────────────────────────────────
+//  Renderer / Scene / Camera
+// ─────────────────────────────────────────────
+const container = document.getElementById('canvas-container');
+const renderer  = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.autoClear = false;
+container.appendChild(renderer.domElement);
+
+const scene  = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1117);
+scene.fog = new THREE.FogExp2(0x0d1117, 0.006);
+
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 600);
+
+// Mini-map (top-down orthographic)
+const miniCam = new THREE.OrthographicCamera(-60, 60, 60, -60, 0.1, 300);
+miniCam.position.set(0, 150, 50);
+miniCam.lookAt(0, 0, 50);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 10;
+controls.maxDistance = 280;
+
+// ─────────────────────────────────────────────
+//  Lighting
+// ─────────────────────────────────────────────
+scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+
+const sun = new THREE.DirectionalLight(0xfff5e0, 1.0);
+sun.position.set(30, 80, 40);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far  = 300;
+sun.shadow.camera.left = sun.shadow.camera.bottom = -120;
+sun.shadow.camera.right = sun.shadow.camera.top = 120;
+scene.add(sun);
+
+scene.add(new THREE.HemisphereLight(0x87ceeb, 0x2d5a1b, 0.35));
+
+// ─────────────────────────────────────────────
+//  Static Scene Objects
+// ─────────────────────────────────────────────
+
+// Sky gradient
+const skyGeo = new THREE.SphereGeometry(400, 16, 8);
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  uniforms: {},
+  vertexShader: `varying vec3 vPos; void main() { vPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: `varying vec3 vPos;
+    void main() {
+      float t = clamp((vPos.y + 50.0) / 300.0, 0.0, 1.0);
+      vec3 sky = mix(vec3(0.3,0.55,0.8), vec3(0.05,0.12,0.25), 1.0-t);
+      gl_FragColor = vec4(sky, 1.0);
+    }`
+});
+scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+// Ground (rough)
+const groundGeo = new THREE.PlaneGeometry(300, 350, 1, 1);
+const groundMat = new THREE.MeshLambertMaterial({ color: 0x2a5220 });
+const ground = new THREE.Mesh(groundGeo, groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.position.set(0, 0, 90);
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Fairway strip
+const fairwayMat = new THREE.MeshLambertMaterial({ color: 0x3d7a28 });
+const fairway = new THREE.Mesh(new THREE.PlaneGeometry(18, 280), fairwayMat);
+fairway.rotation.x = -Math.PI / 2;
+fairway.position.set(0, 0.01, 90);
+fairway.receiveShadow = true;
+scene.add(fairway);
+
+// Grid lines
+const grid = new THREE.GridHelper(280, 28, 0x3a3a3a, 0x2e2e2e);
+grid.position.set(0, 0.02, 90);
+scene.add(grid);
+
+// Target line (dashed)
+{
+  const pts = [new THREE.Vector3(0, 0.06, -5), new THREE.Vector3(0, 0.06, 160)];
+  const g   = new THREE.BufferGeometry().setFromPoints(pts);
+  const mat = new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 2, gapSize: 1.5, opacity: 0.4, transparent: true });
+  const l = new THREE.Line(g, mat);
+  l.computeLineDistances();
+  scene.add(l);
+}
+
+// Distance markers (25m, 50m, 75m, 100m)
+[25, 50, 75, 100].forEach(d => {
+  const pts = [new THREE.Vector3(-10, 0.04, d), new THREE.Vector3(10, 0.04, d)];
+  const g   = new THREE.BufferGeometry().setFromPoints(pts);
+  const mat = new THREE.LineBasicMaterial({ color: 0x555555 });
+  scene.add(new THREE.Line(g, mat));
+});
+
+// Tee
+{
+  const tee = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.08, 0.7, 8),
+    new THREE.MeshLambertMaterial({ color: 0xffffff })
+  );
+  tee.position.set(0, 0.35, 0);
+  scene.add(tee);
+}
+
+// Flag (at z=110)
+{
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 5, 8),
+    new THREE.MeshLambertMaterial({ color: 0xaaaaaa })
+  );
+  pole.position.set(0, 2.5, 110);
+  scene.add(pole);
+
+  const flag = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.2, 1.2),
+    new THREE.MeshLambertMaterial({ color: 0xff2222, side: THREE.DoubleSide })
+  );
+  flag.position.set(1.1, 4.4, 110);
+  scene.add(flag);
+
+  // Cup
+  const cup = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.6, 0.6, 0.1, 16),
+    new THREE.MeshLambertMaterial({ color: 0x888888 })
+  );
+  cup.position.set(0, 0.05, 110);
+  scene.add(cup);
+}
+
+// Trees (simplified)
+[[20, 0, 30], [-22, 0, 50], [23, 0, 70], [-20, 0, 90], [22, 0, 120], [-24, 0, 130]].forEach(([x, y, z]) => {
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.3, 0.4, 3, 6),
+    new THREE.MeshLambertMaterial({ color: 0x6b3f2a })
+  );
+  trunk.position.set(x, 1.5, z);
+  scene.add(trunk);
+
+  const top = new THREE.Mesh(
+    new THREE.SphereGeometry(2.5, 7, 5),
+    new THREE.MeshLambertMaterial({ color: 0x2a6b1a })
+  );
+  top.position.set(x, 5.5, z);
+  scene.add(top);
+});
+
+// ─────────────────────────────────────────────
+//  Dynamic Objects (trajectory, ball, arrows)
+// ─────────────────────────────────────────────
+let trajMesh     = null;
+let ballMesh     = null;
+let landingRing  = null;
+let pathArrow    = null;
+let faceLineObj  = null;
+let ballT        = 0;
+let isAnimating  = false;
+let currentPts   = [];
+
+function removeDynamic() {
+  [trajMesh, ballMesh, landingRing, pathArrow, faceLineObj].forEach(obj => {
+    if (obj) scene.remove(obj);
+  });
+}
+
+// ─────────────────────────────────────────────
+//  Physics Calculation
+// ─────────────────────────────────────────────
+function calcPhysics(impactN, ballN, pathN, faceN) {
+  // Convert normalised [-1,+1] → degrees
+  // pathN: -1=inside-out, +1=outside-in   → TrackMan: IO=positive, OI=negative
+  const pathDeg  =  -pathN * MAX_PATH_DEG;   // +12 = inside-out
+  const faceDeg  =   faceN * MAX_FACE_DEG;   // +12 = open (right)
+  const gearDeg  = -impactN * MAX_GEAR_DEG;  // toe(-1) → draw spin (negative axis)
+
+  // D-Plane (irons: ~80/20 split)
+  const launchDir  = 0.8 * faceDeg + 0.2 * pathDeg;  // + = right of target
+  // Spin axis: + = face open to path = fade/slice (curves right)
+  const spinAxis   = (faceDeg - pathDeg) + gearDeg;
+
+  // Launch angle (vertical): ball forward → higher loft
+  const launchAngle = 20 + ballN * 8;  // 12° – 28°
+
+  return { pathDeg, faceDeg, gearDeg, launchDir, spinAxis, launchAngle };
+}
+
+// ─────────────────────────────────────────────
+//  Build Trajectory Points
+// ─────────────────────────────────────────────
+function buildPoints(physics) {
+  const { launchDir, spinAxis, launchAngle } = physics;
+  const maxH   = 14 + (launchAngle - 20) * 0.8;  // height scaled to launch angle
+  const dist   = TOTAL_DIST;
+  const pts    = [];
+
+  for (let i = 0; i <= FLIGHT_STEPS; i++) {
+    const t = i / FLIGHT_STEPS;
+    const z = dist * t;
+
+    // Lateral: launch direction offset + spin curve (quadratic, increases with t)
+    const launchOffset = z * Math.sin(launchDir * Math.PI / 180);
+    const spinCurve    = spinAxis * 0.7 * t * t;  // + = curves right
+    const x = launchOffset + spinCurve;
+
+    // Height: parabolic (0 → peak at t≈0.45 → 0)
+    const y = Math.max(0, 4.0 * maxH * t * (1.0 - t));
+
+    pts.push(new THREE.Vector3(x, y, z));
+  }
+  return pts;
+}
+
+// ─────────────────────────────────────────────
+//  Main Update
+// ─────────────────────────────────────────────
+function updateScene(impactN, ballN, pathN, faceN) {
+  removeDynamic();
+
+  const phys = calcPhysics(impactN, ballN, pathN, faceN);
+  const pts  = buildPoints(phys);
+  currentPts = pts;
+
+  // Trajectory colour based on spin axis
+  let color;
+  const sa = phys.spinAxis;
+  if      (sa < -4) color = new THREE.Color(0x3b82f6);  // draw/hook → blue
+  else if (sa >  4) color = new THREE.Color(0xef4444);  // fade/slice → red
+  else              color = new THREE.Color(0xfbbf24);  // straight → yellow
+
+  // Tube
+  const curve   = new THREE.CatmullRomCurve3(pts);
+  const tubeGeo = new THREE.TubeGeometry(curve, 80, 0.18, 7, false);
+  const tubeMat = new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.88 });
+  trajMesh = new THREE.Mesh(tubeGeo, tubeMat);
+  scene.add(trajMesh);
+
+  // Ball
+  const bGeo = new THREE.SphereGeometry(0.28, 16, 12);
+  const bMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  ballMesh = new THREE.Mesh(bGeo, bMat);
+  ballMesh.castShadow = true;
+  ballMesh.position.copy(pts[0]);
+  ballMesh.position.y = 0.28;
+  scene.add(ballMesh);
+
+  // Landing ring
+  const landPt = pts[FLIGHT_STEPS];
+  const rGeo = new THREE.RingGeometry(0.6, 1.0, 20);
+  const rMat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.8 });
+  landingRing = new THREE.Mesh(rGeo, rMat);
+  landingRing.rotation.x = -Math.PI / 2;
+  landingRing.position.set(landPt.x, 0.06, landPt.z);
+  scene.add(landingRing);
+
+  // Swing path arrow (cyan)
+  const pathRad = -phys.pathDeg * Math.PI / 180;
+  const pathDir = new THREE.Vector3(Math.sin(pathRad), 0, Math.cos(pathRad)).normalize();
+  pathArrow = new THREE.ArrowHelper(pathDir, new THREE.Vector3(0, 0.5, -4), 7, 0x22d3ee, 1.2, 0.8);
+  scene.add(pathArrow);
+
+  // Face-angle line (yellow) – perpendicular to face normal
+  const faceRad    = phys.faceDeg * Math.PI / 180;
+  const faceNormal = new THREE.Vector3(Math.sin(faceRad), 0, Math.cos(faceRad));
+  const faceLineDir = new THREE.Vector3(-faceNormal.z, 0, faceNormal.x);
+  const fPts = [
+    faceLineDir.clone().multiplyScalar(-2.2).add(new THREE.Vector3(0, 0.5, 0)),
+    faceLineDir.clone().multiplyScalar( 2.2).add(new THREE.Vector3(0, 0.5, 0))
+  ];
+  const fGeo = new THREE.BufferGeometry().setFromPoints(fPts);
+  const fMat = new THREE.LineBasicMaterial({ color: 0xf59e0b, linewidth: 2 });
+  faceLineObj = new THREE.Line(fGeo, fMat);
+  scene.add(faceLineObj);
+
+  // Stats
+  const straightLandX  = TOTAL_DIST * Math.sin(phys.launchDir * Math.PI / 180);
+  const curveAmount    = Math.abs(landPt.x - straightLandX);
+  document.getElementById('s-dir').textContent    = phys.launchDir.toFixed(1)  + '°';
+  document.getElementById('s-launch').textContent = phys.launchAngle.toFixed(1)+ '°';
+  document.getElementById('s-spin').textContent   = phys.spinAxis.toFixed(1)   + '°';
+  document.getElementById('s-curve').textContent  = (curveAmount * 2.0).toFixed(1) + 'm';
+
+  // Restart ball animation
+  ballT = 0;
+  isAnimating = true;
+
+  // Update minimap
+  drawMinimap(pts, phys.spinAxis);
+
+  // Update UI text
+  updateUI(phys, impactN, ballN, pathN, faceN);
+}
+
+// ─────────────────────────────────────────────
+//  UI Updates
+// ─────────────────────────────────────────────
+function updateUI(phys, impactN, ballN, pathN, faceN) {
+  const { launchDir, spinAxis } = phys;
+
+  // Shot classification
+  const rightLaunch    = launchDir > 3;
+  const leftLaunch     = launchDir < -3;
+  const drawSpin       = spinAxis < -3;
+  const sliceSpin      = spinAxis > 3;
+  const strongDraw     = spinAxis < -9;
+  const strongSlice    = spinAxis > 9;
+
+  let name, cls;
+  if      (strongSlice && rightLaunch)   { name = 'プッシュスライス'; cls = 'badge-slice'; }
+  else if (strongSlice)                  { name = 'スライス';         cls = 'badge-slice'; }
+  else if (sliceSpin)                    { name = 'フェード';         cls = 'badge-fade';  }
+  else if (strongDraw && leftLaunch)     { name = 'プルフック';       cls = 'badge-hook';  }
+  else if (strongDraw)                   { name = 'フック';           cls = 'badge-hook';  }
+  else if (drawSpin)                     { name = 'ドロー';           cls = 'badge-draw';  }
+  else if (rightLaunch)                  { name = 'プッシュ';         cls = 'badge-push';  }
+  else if (leftLaunch)                   { name = 'プル';             cls = 'badge-pull';  }
+  else                                   { name = 'ストレート';       cls = 'badge-straight'; }
+
+  const badge = document.getElementById('shot-badge');
+  badge.textContent = name;
+  badge.className   = `shot-badge ${cls}`;
+
+  // Reasons
+  const reasons = [];
+  if (faceN >  0.2) reasons.push('フェースがオープン（右向き）→ 右に打ち出される');
+  if (faceN < -0.2) reasons.push('フェースがクローズ（左向き）→ 左に打ち出される');
+  if (pathN >  0.2) reasons.push('アウトサイドインの軌道 → スライス回転がかかる');
+  if (pathN < -0.2) reasons.push('インサイドアウトの軌道 → ドロー回転がかかる');
+  if (impactN < -0.2) reasons.push('トゥ寄りヒット（ギア効果）→ ドロー回転が加わる');
+  if (impactN >  0.2) reasons.push('ヒール寄りヒット（ギア効果）→ スライス回転が加わる');
+  if (ballN >  0.25) reasons.push('ボールが左足寄り → 打ち出し角が高くなる');
+  if (ballN < -0.25) reasons.push('ボールが右足寄り → 打ち出し角が低くなる');
+  if (reasons.length === 0) reasons.push('全てスクエア：理想的なインパクト！');
+
+  document.getElementById('reason-list').innerHTML =
+    reasons.map(r => `<li>${r}</li>`).join('');
+
+  // Slider labels
+  setLabel('val-impact', impactN, ['トゥ寄り', 'センター', 'ヒール寄り']);
+  setLabel('val-ball',   ballN,   ['右足寄り', 'センター', '左足寄り']);
+  setLabel('val-path',   pathN,   ['インサイドアウト', 'スクエア', 'アウトサイドイン']);
+  setLabel('val-face',   faceN,   ['クローズ', 'スクエア', 'オープン']);
+
+  // Hints
+  document.getElementById('hint-impact').textContent =
+    impactN < -0.2 ? 'ギア効果：トゥに当たるとドロー回転が加わります' :
+    impactN >  0.2 ? 'ギア効果：ヒールに当たるとスライス回転が加わります' :
+    'センターヒット。ギア効果はほぼゼロです';
+
+  document.getElementById('hint-ball').textContent =
+    ballN < -0.2 ? '右足寄り：ハンドファーストになりロフトが減る→低い弾道' :
+    ballN >  0.2 ? '左足寄り：ロフトが増え打ち出し角が高くなります' :
+    'スタンスのセンター付近。標準的な打ち出し角です';
+
+  document.getElementById('hint-path').textContent =
+    pathN < -0.2 ? 'インサイドアウト：クラブが右方向に抜けドロー回転を生みます' :
+    pathN >  0.2 ? 'アウトサイドイン：クラブが左方向に抜けスライス回転を生みます' :
+    'スクエア軌道：目標ラインに沿って振れています';
+
+  document.getElementById('hint-face').textContent =
+    faceN < -0.2 ? 'クローズ：フェースが左を向き左への打ち出し・ドロー回転に' :
+    faceN >  0.2 ? 'オープン：フェースが右を向き右への打ち出し・スライス回転に' :
+    'スクエア：フェースが目標を向いています';
+}
+
+function setLabel(id, val, labels) {
+  document.getElementById(id).textContent =
+    val < -0.25 ? labels[0] : val > 0.25 ? labels[2] : labels[1];
+}
+
+// ─────────────────────────────────────────────
+//  Minimap (2D top-down canvas)
+// ─────────────────────────────────────────────
+const mmCanvas = document.getElementById('minimap-canvas');
+const mmCtx    = mmCanvas.getContext('2d');
+
+function drawMinimap(pts, spinAxis) {
+  const W = mmCanvas.width  = mmCanvas.offsetWidth  || 160;
+  const H = mmCanvas.height = mmCanvas.offsetHeight || 160;
+  mmCtx.clearRect(0, 0, W, H);
+
+  // Background
+  mmCtx.fillStyle = '#161b22';
+  mmCtx.fillRect(0, 0, W, H);
+
+  // Map scene coords → pixel coords
+  // scene: z ∈ [0, 110], x ∈ [-40, 40]
+  const sceneZ0 = -5, sceneZ1 = 115;
+  const sceneX0 = -50, sceneX1 = 50;
+  const pad = 12;
+
+  function toPixel(x, z) {
+    const px = pad + (x - sceneX0) / (sceneX1 - sceneX0) * (W - 2 * pad);
+    const py = (H - pad) - (z - sceneZ0) / (sceneZ1 - sceneZ0) * (H - 2 * pad);
+    return [px, py];
+  }
+
+  // Target line (dashed white)
+  mmCtx.setLineDash([4, 3]);
+  mmCtx.strokeStyle = 'rgba(255,255,255,0.3)';
+  mmCtx.lineWidth = 1;
+  mmCtx.beginPath();
+  const [tx0, ty0] = toPixel(0, 0);
+  const [tx1, ty1] = toPixel(0, 110);
+  mmCtx.moveTo(tx0, ty0);
+  mmCtx.lineTo(tx1, ty1);
+  mmCtx.stroke();
+  mmCtx.setLineDash([]);
+
+  // Trajectory
+  let color;
+  if      (spinAxis < -4) color = '#3b82f6';
+  else if (spinAxis >  4) color = '#ef4444';
+  else                    color = '#fbbf24';
+
+  mmCtx.strokeStyle = color;
+  mmCtx.lineWidth   = 2.5;
+  mmCtx.beginPath();
+  pts.forEach((p, i) => {
+    const [px, py] = toPixel(p.x, p.z);
+    if (i === 0) mmCtx.moveTo(px, py);
+    else         mmCtx.lineTo(px, py);
+  });
+  mmCtx.stroke();
+
+  // Start dot
+  const [sx, sy] = toPixel(0, 0);
+  mmCtx.fillStyle = '#ffffff';
+  mmCtx.beginPath();
+  mmCtx.arc(sx, sy, 4, 0, Math.PI * 2);
+  mmCtx.fill();
+
+  // Landing dot
+  const lp = pts[pts.length - 1];
+  const [lx, ly] = toPixel(lp.x, lp.z);
+  mmCtx.fillStyle = color;
+  mmCtx.beginPath();
+  mmCtx.arc(lx, ly, 4, 0, Math.PI * 2);
+  mmCtx.fill();
+
+  // Flag icon
+  const [fx, fy] = toPixel(0, 110);
+  mmCtx.fillStyle = '#ff4444';
+  mmCtx.beginPath();
+  mmCtx.arc(fx, fy, 3, 0, Math.PI * 2);
+  mmCtx.fill();
+
+  // Label: ゴルファー
+  mmCtx.fillStyle = '#8b949e';
+  mmCtx.font = '9px sans-serif';
+  mmCtx.fillText('▲ ゴルファー', sx - 28, sy + 14);
+}
+
+// ─────────────────────────────────────────────
+//  Animation Loop
+// ─────────────────────────────────────────────
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+
+  // Ball animation
+  if (isAnimating && ballMesh && currentPts.length > 0) {
+    ballT += ANIM_SPEED;
+    if (ballT >= 1) { ballT = 1; isAnimating = false; }
+    const idx     = Math.min(Math.floor(ballT * FLIGHT_STEPS), FLIGHT_STEPS - 1);
+    const nextIdx = Math.min(idx + 1, FLIGHT_STEPS);
+    const frac    = ballT * FLIGHT_STEPS - idx;
+    const pos     = currentPts[idx].clone().lerp(currentPts[nextIdx], frac);
+    ballMesh.position.copy(pos);
+    if (pos.y < 0.28) ballMesh.position.y = 0.28;
+  }
+
+  // Responsive resize
+  const w = container.clientWidth;
+  const h = container.clientHeight;
+  if (renderer.domElement.width !== w || renderer.domElement.height !== h) {
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+
+  // Main render
+  renderer.setViewport(0, 0, w, h);
+  renderer.setScissor(0, 0, w, h);
+  renderer.setScissorTest(true);
+  renderer.clear();
+  renderer.render(scene, camera);
+}
+animate();
+
+// ─────────────────────────────────────────────
+//  View Presets
+// ─────────────────────────────────────────────
+window.setView = function(v) {
+  const tgt = new THREE.Vector3(0, 4, 55);
+  controls.target.copy(tgt);
+  switch (v) {
+    case 'behind': camera.position.set(0, 14, -18); break;
+    case 'top':    camera.position.set(0, 90, 55);  controls.target.set(0, 0, 55); break;
+    case 'side':   camera.position.set(-55, 12, 55); break;
+    case 'front':  camera.position.set(0, 10, 130); controls.target.set(0, 8, 0); break;
+  }
+  camera.lookAt(controls.target);
+};
+
+// ─────────────────────────────────────────────
+//  Slider Interaction
+// ─────────────────────────────────────────────
+window.onUpdate = function() {
+  const impactN = document.getElementById('sl-impact').value / 100;
+  const ballN   = document.getElementById('sl-ball').value   / 100;
+  const pathN   = document.getElementById('sl-path').value   / 100;
+  const faceN   = document.getElementById('sl-face').value   / 100;
+  updateScene(impactN, ballN, pathN, faceN);
+};
+
+window.resetAll = function() {
+  ['sl-impact', 'sl-ball', 'sl-path', 'sl-face'].forEach(id => {
+    document.getElementById(id).value = 0;
+  });
+  window.onUpdate();
+};
+
+// ─────────────────────────────────────────────
+//  Initial Setup
+// ─────────────────────────────────────────────
+setView('behind');
+window.onUpdate();
+
+</script>
+</body>
+</html>
